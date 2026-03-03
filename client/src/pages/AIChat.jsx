@@ -13,8 +13,8 @@ function AIChat() {
   const sendMessage = async () => {
     if (!input.trim()) return;
 
-    const userMessage = { role: "user", content: input };
-    setMessages((prev) => [...prev, userMessage]);
+    const userText = input;
+    setMessages((prev) => [...prev, { role: "user", content: userText }]);
     setInput("");
     setLoading(true);
 
@@ -24,22 +24,31 @@ function AIChat() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ message: input }),
+        body: JSON.stringify({ message: userText }),
       });
+
+      if (!response.ok) {
+        throw new Error(`Server error: ${response.status}`);
+      }
 
       const data = await response.json();
 
-      const aiMessage = {
-        role: "ai",
-        content: data.reply || "No response from AI.",
-      };
-
-      setMessages((prev) => [...prev, aiMessage]);
-    } catch (error) {
-      console.error(error);
       setMessages((prev) => [
         ...prev,
-        { role: "ai", content: "Error connecting to AI." },
+        {
+          role: "ai",
+          content: data.reply || "AI returned empty response.",
+        },
+      ]);
+    } catch (error) {
+      console.error("AI Error:", error);
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "ai",
+          content: "⚠️ AI connection failed. Check backend.",
+        },
       ]);
     }
 
