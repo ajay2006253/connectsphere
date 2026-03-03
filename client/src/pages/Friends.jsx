@@ -1,82 +1,89 @@
 import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 
+const BACKEND =
+  process.env.NODE_ENV === "production"
+    ? "https://connectsphere-1-cd9i.onrender.com"
+    : "http://localhost:5000";
+
 function Friends() {
   const socketRef = useRef(null);
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [requests, setRequests] = useState([]);
   const [friendName, setFriendName] = useState("");
 
-  const user = JSON.parse(localStorage.getItem("user"));
+  const user = JSON.parse(sessionStorage.getItem("user"));
+  const username = user?.username;
 
-  // Fetch friend requests
+  // ================= FETCH REQUESTS =================
   const fetchRequests = async () => {
-    if (!user?.username) return;
+    if (!username) return;
 
     try {
       const res = await fetch(
-        `http://localhost:5000/api/friends/${user.username}`
+        `${BACKEND}/api/friends/${username}`
       );
       const data = await res.json();
-      setRequests(data);
+      setRequests(data || []);
     } catch (err) {
       console.error("Error fetching requests:", err);
     }
   };
 
+  // ================= SOCKET =================
   useEffect(() => {
-    if (!user?.username) return;
+    if (!username) return;
 
-    // Connect socket
-    socketRef.current = io("http://localhost:5000");
-
-    socketRef.current.emit("join", user.username);
-
-    socketRef.current.on("onlineUsers", (users) => {
-      setOnlineUsers(users.filter((u) => u !== user.username));
+    socketRef.current = io(BACKEND, {
+      transports: ["websocket"],
     });
 
-    // Initial fetch
+    socketRef.current.emit("join", username);
+
+    socketRef.current.on("onlineUsers", (users) => {
+      setOnlineUsers(users.filter((u) => u !== username));
+    });
+
     fetchRequests();
 
-    // Auto refresh every 3 seconds
     const interval = setInterval(() => {
       fetchRequests();
-    }, 3000);
+    }, 5000);
 
     return () => {
       clearInterval(interval);
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-      }
+      socketRef.current?.disconnect();
     };
-  }, []);
+  }, [username]);
 
+  // ================= SEND REQUEST =================
   const sendRequest = async () => {
     if (!friendName.trim()) return;
 
     try {
-      await fetch("http://localhost:5000/api/friends/send", {
+      const res = await fetch(`${BACKEND}/api/friends/send`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          from: user.username,
-          to: friendName,
+          from: username,
+          to: friendName.trim(),
         }),
       });
 
-      alert("Request Sent");
+      const data = await res.json();
+      alert(data.message || "Request Sent");
       setFriendName("");
     } catch (err) {
-      console.error("Error sending request:", err);
+      console.error("Send Error:", err);
     }
   };
 
+  // ================= ACCEPT =================
   const acceptRequest = async (id) => {
     try {
-      await fetch("http://localhost:5000/api/friends/accept", {
+      await fetch(`${BACKEND}/api/friends/accept`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -86,13 +93,14 @@ function Friends() {
 
       fetchRequests();
     } catch (err) {
-      console.error("Error accepting request:", err);
+      console.error("Accept Error:", err);
     }
   };
 
+  // ================= DECLINE =================
   const declineRequest = async (id) => {
     try {
-      await fetch("http://localhost:5000/api/friends/decline", {
+      await fetch(`${BACKEND}/api/friends/decline`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -102,7 +110,7 @@ function Friends() {
 
       fetchRequests();
     } catch (err) {
-      console.error("Error declining request:", err);
+      console.error("Decline Error:", err);
     }
   };
 
@@ -163,28 +171,3 @@ function Friends() {
 }
 
 export default Friends;
-const sendRequest = async () => {
-  if (!friendName.trim()) return;
-
-  try {
-    const res = await fetch("http://localhost:5000/api/friends/send", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: user.username,
-        to: friendName,
-      }),
-    });
-
-    const data = await res.json();
-    console.log(data);
-
-    alert(data.message);
-
-    setFriendName("");
-  } catch (err) {
-    console.error("Send Error:", err);
-  }
-};

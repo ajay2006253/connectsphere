@@ -1,5 +1,10 @@
 import { useState } from "react";
 
+const BACKEND =
+  process.env.NODE_ENV === "production"
+    ? "https://connectsphere-1-cd9i.onrender.com"
+    : "http://localhost:5000";
+
 function AIChat() {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState([]);
@@ -14,7 +19,7 @@ function AIChat() {
     setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:5000/api/chat", {
+      const response = await fetch(`${BACKEND}/api/ai`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -26,7 +31,7 @@ function AIChat() {
 
       const aiMessage = {
         role: "ai",
-        content: data.reply,
+        content: data.reply || "No response from AI.",
       };
 
       setMessages((prev) => [...prev, aiMessage]);

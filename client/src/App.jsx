@@ -1,5 +1,9 @@
 import { useState, useEffect } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import {
+  HashRouter,
+  Routes,
+  Route
+} from "react-router-dom";
 
 import Sidebar from "./layout/Sidebar";
 import Dashboard from "./pages/Dashboard";
@@ -20,9 +24,10 @@ function App() {
   }, []);
 
   return (
-    <BrowserRouter>
+    <HashRouter>
       <Routes>
-        {/* Public Chat Link */}
+
+        {/* Public Chat */}
         <Route path="/chat/:username" element={<PublicChat />} />
 
         {/* Main App */}
@@ -43,8 +48,9 @@ function App() {
             )
           }
         />
+
       </Routes>
-    </BrowserRouter>
+    </HashRouter>
   );
 }
 

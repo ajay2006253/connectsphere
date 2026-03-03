@@ -1,5 +1,10 @@
 import { useState } from "react";
 
+const BACKEND =
+  process.env.NODE_ENV === "production"
+    ? "https://connectsphere-1-cd9i.onrender.com"
+    : "http://localhost:5000";
+
 function Login({ onLogin }) {
   const [username, setUsername] = useState("");
   const [loading, setLoading] = useState(false);
@@ -9,7 +14,7 @@ function Login({ onLogin }) {
     setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:5000/api/auth/login", {
+      const response = await fetch(`${BACKEND}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: username.trim() }),
@@ -17,14 +22,18 @@ function Login({ onLogin }) {
 
       const data = await response.json();
 
-      // ✅ Make sure we always save { username: "name" }
+      if (!response.ok) {
+        throw new Error(data.message || "Login failed");
+      }
+
       const userObj = { username: data.username || username.trim() };
 
       sessionStorage.setItem("user", JSON.stringify(userObj));
       onLogin(userObj);
+
     } catch (error) {
       console.error("Login Error:", error);
-      alert("Login failed. Check backend is running.");
+      alert("Login failed. Please try again.");
     } finally {
       setLoading(false);
     }

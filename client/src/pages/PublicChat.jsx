@@ -2,7 +2,10 @@ import { useParams } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 
-const BACKEND = "http://localhost:5000";
+const BACKEND =
+  process.env.NODE_ENV === "production"
+    ? "https://connectsphere-1-cd9i.onrender.com"
+    : "http://localhost:5000";
 
 export default function PublicChat() {
   const { username } = useParams();
@@ -13,11 +16,14 @@ export default function PublicChat() {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
 
-  // Connect socket after guest enters name
+  // ================= SOCKET CONNECT =================
   useEffect(() => {
     if (!me) return;
 
-    socketRef.current = io(BACKEND);
+    socketRef.current = io(BACKEND, {
+      transports: ["websocket"],
+    });
+
     socketRef.current.emit("join", me);
 
     socketRef.current.on("privateMessage", (msg) => {
@@ -29,7 +35,28 @@ export default function PublicChat() {
       }
     });
 
-    return () => socketRef.current.disconnect();
+    return () => {
+      socketRef.current?.disconnect();
+    };
+  }, [me, username]);
+
+  // ================= LOAD HISTORY =================
+  useEffect(() => {
+    if (!me) return;
+
+    const loadMessages = async () => {
+      try {
+        const res = await fetch(
+          `${BACKEND}/api/messages/${me}/${username}`
+        );
+        const data = await res.json();
+        setMessages(data || []);
+      } catch (error) {
+        console.error("Error loading messages:", error);
+      }
+    };
+
+    loadMessages();
   }, [me, username]);
 
   const startChat = () => {
@@ -38,7 +65,7 @@ export default function PublicChat() {
   };
 
   const send = () => {
-    if (!text.trim()) return;
+    if (!text.trim() || !socketRef.current) return;
 
     socketRef.current.emit("privateMessage", {
       from: me,
@@ -49,7 +76,7 @@ export default function PublicChat() {
     setText("");
   };
 
-  // FIRST SCREEN (Enter Name)
+  // ================= FIRST SCREEN =================
   if (!me) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white">
@@ -65,6 +92,7 @@ export default function PublicChat() {
           <input
             placeholder="Enter your name"
             className="w-full p-3 bg-slate-800 rounded mb-3 outline-none"
+            value={guestName}
             onChange={(e) => setGuestName(e.target.value)}
           />
 
@@ -79,7 +107,7 @@ export default function PublicChat() {
     );
   }
 
-  // CHAT SCREEN
+  // ================= CHAT SCREEN =================
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col">
       
@@ -108,6 +136,11 @@ export default function PublicChat() {
               }`}
             >
               <p className="text-sm">{m.text}</p>
+              <p className="text-[10px] opacity-60 mt-1">
+                {m.createdAt
+                  ? new Date(m.createdAt).toLocaleTimeString()
+                  : ""}
+              </p>
             </div>
           </div>
         ))}

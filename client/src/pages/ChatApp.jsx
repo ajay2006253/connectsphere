@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 
-const BACKEND = "http://localhost:5000";
+const BACKEND =
+  process.env.NODE_ENV === "production"
+    ? "https://connectsphere-1-cd9i.onrender.com"
+    : "http://localhost:5000";
 
 export default function ChatApp() {
   const socketRef = useRef(null);
@@ -15,11 +18,15 @@ export default function ChatApp() {
   const [text, setText] = useState("");
   const [typingUser, setTypingUser] = useState("");
 
-  // ================= SOCKET =================
+  // ================= SOCKET CONNECTION =================
   useEffect(() => {
     if (!me) return;
 
-    socketRef.current = io(BACKEND, { transports: ["websocket"] });
+    socketRef.current = io(BACKEND, {
+      transports: ["websocket"],
+      withCredentials: true,
+    });
+
     socketRef.current.emit("join", me);
 
     socketRef.current.on("onlineUsers", (users) => {
@@ -48,18 +55,26 @@ export default function ChatApp() {
     };
   }, [me, selectedUser]);
 
-  // ================= LOAD HISTORY =================
+  // ================= LOAD MESSAGE HISTORY =================
   useEffect(() => {
     if (!me || !selectedUser) return;
 
-    (async () => {
-      const res = await fetch(`${BACKEND}/api/messages/${me}/${selectedUser}`);
-      const data = await res.json();
-      setMessages(data);
-    })();
+    const loadMessages = async () => {
+      try {
+        const res = await fetch(
+          `${BACKEND}/api/messages/${me}/${selectedUser}`
+        );
+        const data = await res.json();
+        setMessages(data || []);
+      } catch (error) {
+        console.error("Error loading messages:", error);
+      }
+    };
+
+    loadMessages();
   }, [me, selectedUser]);
 
-  // ================= SEND =================
+  // ================= SEND MESSAGE =================
   const send = () => {
     if (!text.trim() || !selectedUser) return;
 
@@ -84,7 +99,7 @@ export default function ChatApp() {
     }
   };
 
-  // ================= COPY LINK =================
+  // ================= COPY PUBLIC LINK =================
   const copyPublicLink = () => {
     const link = `${window.location.origin}/chat/${me}`;
     navigator.clipboard.writeText(link);
@@ -94,7 +109,7 @@ export default function ChatApp() {
   // ================= UI =================
   return (
     <div className="h-full bg-slate-950 text-white flex">
-      
+
       {/* LEFT PANEL */}
       <div className="w-[320px] border-r border-slate-800 p-4">
         <h2 className="text-lg font-bold">ConnectSphere</h2>
@@ -103,13 +118,12 @@ export default function ChatApp() {
           Logged in as: {me}
         </p>
 
-        {/* PUBLIC CHAT BUTTON */}
         <div className="mt-4">
           <button
             onClick={copyPublicLink}
             className="w-full bg-emerald-600 py-2 rounded-lg text-sm font-semibold hover:bg-emerald-500 transition"
           >
-            Copy "Chat with ConnectSphere Admin" Link
+            Copy Public Chat Link
           </button>
         </div>
 
