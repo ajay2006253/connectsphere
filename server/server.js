@@ -4,7 +4,6 @@ import dotenv from "dotenv";
 import mongoose from "mongoose";
 import { createServer } from "http";
 import { Server } from "socket.io";
-import fetch from "node-fetch";
 import Message from "./models/Message.js";
 import authRoutes from "./routes/auth.js";
 
@@ -13,80 +12,78 @@ dotenv.config();
 const app = express();
 const httpServer = createServer(app);
 
-app.use(cors({
-  origin: "*",   // allow frontend from Vercel
-}));
+app.use(cors({ origin: "*" }));
 app.use(express.json());
 
 app.use("/api/auth", authRoutes);
 
 const PORT = process.env.PORT || 5000;
 
-// ================= MONGODB =================
+/* ================= MONGODB ================= */
+
 mongoose
   .connect(process.env.MONGO_URI)
   .then(() => console.log("✅ MongoDB Connected"))
-  .catch((err) =>
-    console.error("❌ Mongo connection error:", err.message)
-  );
+  .catch((err) => console.log("Mongo Error:", err.message));
 
-// ================= AI ROUTE =================
+/* ================= GEMINI AI ROUTE ================= */
+
 app.post("/api/ai", async (req, res) => {
   try {
     const { message } = req.body;
 
     if (!message) {
-      return res.status(400).json({ reply: "No message provided." });
+      return res.json({ reply: "Please type something first." });
     }
 
     const response = await fetch(
-      "https://api.openai.com/v1/chat/completions",
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${process.env.GEMINI_API_KEY}`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
         },
         body: JSON.stringify({
-          model: "gpt-3.5-turbo",
-          messages: [{ role: "user", content: message }],
+          contents: [
+            {
+              parts: [{ text: message }],
+            },
+          ],
         }),
       }
     );
 
     const data = await response.json();
 
-    if (!data.choices) {
-      console.log("OpenAI Error:", data);
-      return res.status(500).json({ reply: "AI failed." });
-    }
+    const reply =
+      data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+      "AI could not generate a response.";
 
-    res.json({
-      reply: data.choices[0].message.content,
-    });
+    res.json({ reply });
 
   } catch (error) {
-    console.error("AI ERROR:", error);
-    res.status(500).json({ reply: "AI server error." });
+    console.log("AI Error:", error);
+    res.json({ reply: "AI server error." });
   }
 });
 
-// ================= SOCKET.IO =================
+/* ================= SOCKET.IO ================= */
+
 const io = new Server(httpServer, {
   cors: {
     origin: "*",
-    methods: ["GET", "POST"],
   },
 });
 
 let onlineUsers = {};
 
 io.on("connection", (socket) => {
-  console.log("🟢 User Connected:", socket.id);
+  console.log("User connected:", socket.id);
 
   socket.on("join", (username) => {
     onlineUsers[username] = socket.id;
     socket.username = username;
+
     io.emit("onlineUsers", Object.keys(onlineUsers));
   });
 
@@ -107,21 +104,7 @@ io.on("connection", (socket) => {
       socket.emit("privateMessage", newMessage);
 
     } catch (err) {
-      console.log("Message error:", err.message);
-    }
-  });
-
-  socket.on("typing", ({ from, to }) => {
-    const receiverSocket = onlineUsers[to];
-    if (receiverSocket) {
-      io.to(receiverSocket).emit("typing", { from });
-    }
-  });
-
-  socket.on("stopTyping", ({ from, to }) => {
-    const receiverSocket = onlineUsers[to];
-    if (receiverSocket) {
-      io.to(receiverSocket).emit("stopTyping", { from });
+      console.log(err);
     }
   });
 
@@ -133,7 +116,8 @@ io.on("connection", (socket) => {
   });
 });
 
-// ================= MESSAGE HISTORY API =================
+/* ================= MESSAGE HISTORY ================= */
+
 app.get("/api/messages/:user1/:user2", async (req, res) => {
   const { user1, user2 } = req.params;
 
@@ -152,7 +136,8 @@ app.get("/api/messages/:user1/:user2", async (req, res) => {
   }
 });
 
-// ================= START SERVER =================
+/* ================= START SERVER ================= */
+
 httpServer.listen(PORT, () => {
-  console.log(`🔥 Server running on port ${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });

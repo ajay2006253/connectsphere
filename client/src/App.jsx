@@ -42,6 +42,7 @@ function App() {
                 <div className="flex-1">
                   {active === "dashboard" && <Dashboard />}
                   {active === "ai" && <AIChat />}
+                  
                   {active === "friends" && <ChatApp />}
                 </div>
               </div>
